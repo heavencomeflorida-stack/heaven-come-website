@@ -80,6 +80,8 @@ async function sendSignup(d) {
       phone: d.phone,
       city: d.city,
       householdType: d.household,
+      spouseEmail: d.spouseEmail,
+      spousePhone: d.spousePhone,
       householdSize: d.size,
       hasKids: d.kids,
       kidAges: d.kids === "Yes" ? d.ages.join(", ") : "",
@@ -209,7 +211,7 @@ function Check({ size = 30 }) {
   );
 }
 
-const EMPTY = { name: "", email: "", phone: "", city: "", household: "", size: "", kids: "", ages: [], level: 0, reddingNights: "", prayerTeam: false, website: "" };
+const EMPTY = { name: "", email: "", phone: "", city: "", household: "", spouseEmail: "", spousePhone: "", size: "", kids: "", ages: [], level: 0, reddingNights: "", prayerTeam: false, website: "" };
 
 function InterestForm() {
   const [f, setF] = useState(EMPTY);
@@ -231,6 +233,10 @@ function InterestForm() {
     if (email && !emailOk) return setError("That email doesn't look quite right. Mind checking it?");
     if (phone && !phoneOk) return setError("That phone number looks a little short. Mind checking it?");
     if (!city) return setError("Please tell us what city you live in now.");
+    const spouseEmail = f.spouseEmail.trim(), spousePhone = f.spousePhone.trim();
+    const withSpouse = f.household === "Couple" || f.household === "Family";
+    if (withSpouse && spouseEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(spouseEmail)) return setError("Your spouse's email doesn't look quite right. Mind checking it?");
+    if (withSpouse && spousePhone && spousePhone.replace(/\D/g, "").length < 7) return setError("Your spouse's phone number looks a little short. Mind checking it?");
     if (!f.household) return setError("Please tell us who is joining you: just you, a couple, or a family.");
     if (!f.size) return setError("Please tell us how many people are in your household.");
     if (!f.kids) return setError("Please let us know whether you have kids.");
@@ -239,7 +245,7 @@ function InterestForm() {
     if (nearRedding && !f.reddingNights) return setError("Please let us know if you'd like to hear about community nights in Redding.");
     setBusy(true);
     try {
-      await sendSignup({ name, email, phone, city, household: f.household, size: f.size, kids: f.kids, ages: f.ages, level: f.level, reddingNights: nearRedding ? f.reddingNights : "", prayerTeam: f.prayerTeam });
+      await sendSignup({ name, email, phone, city, household: f.household, spouseEmail: withSpouse ? spouseEmail : "", spousePhone: withSpouse ? spousePhone : "", size: f.size, kids: f.kids, ages: f.ages, level: f.level, reddingNights: nearRedding ? f.reddingNights : "", prayerTeam: f.prayerTeam });
       setDone({ name: name.split(" ")[0], redding: nearRedding && f.reddingNights === "Yes" });
     } catch (err) {
       setError(`We couldn't send that just yet. Please try again in a moment, or email us at ${CONTACT_EMAIL} and we'll connect with you.`);
@@ -314,11 +320,23 @@ function InterestForm() {
       <div className="hc-seg" role="radiogroup" aria-label="Household type">
         {HOUSEHOLD_TYPES.map((t) => (
           <button type="button" key={t} role="radio" aria-checked={f.household === t} className={f.household === t ? "on" : ""}
-            onClick={() => setF((p) => ({ ...p, household: t, size: p.size || (t === "Just me" ? "1" : t === "Couple" ? "2" : "") }))}>
+            onClick={() => setF((p) => ({ ...p, household: t, ...(t === "Just me" ? { spouseEmail: "", spousePhone: "" } : {}), size: p.size || (t === "Just me" ? "1" : t === "Couple" ? "2" : "") }))}>
             {t}
           </button>
         ))}
       </div>
+
+      {(f.household === "Couple" || f.household === "Family") && (
+        <div style={{ marginTop: 16 }}>
+          <p className="hc-help" style={{ marginBottom: 8, fontWeight: 700, color: INK }}>
+            Add your spouse's email and/or phone number <span style={{ fontWeight: 400, color: MUTED }}>(optional)</span>
+          </p>
+          <div className="hc-grid2">
+            <input className="hc-input" type="email" maxLength={160} placeholder="Spouse's email" aria-label="Spouse's email" value={f.spouseEmail} onChange={(e) => set("spouseEmail", e.target.value)} />
+            <input className="hc-input" type="tel" maxLength={40} placeholder="Spouse's phone" aria-label="Spouse's phone" value={f.spousePhone} onChange={(e) => set("spousePhone", e.target.value)} />
+          </div>
+        </div>
+      )}
 
       <div className="hc-grid2" style={{ marginTop: 14 }}>
         <div>

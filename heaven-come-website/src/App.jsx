@@ -29,13 +29,12 @@ const ERROR = "#9A3B2E";
 const ERROR_BG = "#FBEAE6";
 const SERIF = "system-ui,-apple-system,'Segoe UI',Helvetica,Arial,sans-serif";
 
-// ---------- Interest scale (1–5) ----------
+// ---------- Interest scale (1–4) ----------
 const LEVELS = [
   { v: 1, title: "Keep me posted", sub: "I would like to receive updates as you plant." },
-  { v: 2, title: "Curious", sub: "I'd like to know more about the journey." },
-  { v: 3, title: "Seriously considering", sub: "This could be us. Tell me more." },
-  { v: 4, title: "Planning to be part", sub: "We're leaning in and planning toward it." },
-  { v: 5, title: "All in", sub: "Count us in. We want to be part of the plant." },
+  { v: 2, title: "Considering", sub: "This could be us. Tell me more." },
+  { v: 3, title: "Planning to be part", sub: "We're leaning in and planning toward it." },
+  { v: 4, title: "All in", sub: "Count us in. We want to be part of the plant." },
 ];
 
 // ---------- Household ----------
@@ -137,7 +136,7 @@ const CSS = `
 .hc-input:focus{outline:none;border-color:#0A0A0A;box-shadow:0 0 0 3px rgba(10,10,10,.12)}
 .hc-grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 @media(max-width:600px){.hc-grid2{grid-template-columns:1fr}}
-.hc-levels{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+.hc-levels{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
 @media(max-width:760px){.hc-levels{grid-template-columns:1fr}}
 .hc-level{text-align:left;cursor:pointer;background:#fff;border:1.5px solid #C9C9C9;border-radius:4px;padding:14px;font-family:inherit;color:#0A0A0A;transition:border-color .15s,background .15s}
 .hc-level:hover{border-color:#0A0A0A}
@@ -234,18 +233,15 @@ function InterestForm() {
     if (phone && !phoneOk) return setError("That phone number looks a little short. Mind checking it?");
     if (!city) return setError("Please tell us what city you live in now.");
     const spouseEmail = f.spouseEmail.trim(), spousePhone = f.spousePhone.trim();
+    const share = f.level >= 2;
     const withSpouse = f.household === "Couple" || f.household === "Family";
-    if (withSpouse && spouseEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(spouseEmail)) return setError("Your spouse's email doesn't look quite right. Mind checking it?");
-    if (withSpouse && spousePhone && spousePhone.replace(/\D/g, "").length < 7) return setError("Your spouse's phone number looks a little short. Mind checking it?");
-    if (!f.household) return setError("Please tell us who is joining you: just you, a couple, or a family.");
-    if (!f.size) return setError("Please tell us how many people are in your household.");
-    if (!f.kids) return setError("Please let us know whether you have kids.");
-    if (f.kids === "Yes" && f.ages.length === 0) return setError("Please choose the age range(s) of your kids.");
+    if (share && withSpouse && spouseEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(spouseEmail)) return setError("Your spouse's email doesn't look quite right. Mind checking it?");
+    if (share && withSpouse && spousePhone && spousePhone.replace(/\D/g, "").length < 7) return setError("Your spouse's phone number looks a little short. Mind checking it?");
     if (!f.level) return setError("Please choose how interested you are. Any answer is a good answer.");
     if (nearRedding && !f.reddingNights) return setError("Please let us know if you'd like to hear about community nights in Redding.");
     setBusy(true);
     try {
-      await sendSignup({ name, email, phone, city, household: f.household, spouseEmail: withSpouse ? spouseEmail : "", spousePhone: withSpouse ? spousePhone : "", size: f.size, kids: f.kids, ages: f.ages, level: f.level, reddingNights: nearRedding ? f.reddingNights : "", prayerTeam: f.prayerTeam });
+      await sendSignup({ name, email, phone, city, household: share ? f.household : "", spouseEmail: share && withSpouse ? spouseEmail : "", spousePhone: share && withSpouse ? spousePhone : "", size: share ? f.size : "", kids: share ? f.kids : "", ages: share ? f.ages : [], level: f.level, reddingNights: nearRedding ? f.reddingNights : "", prayerTeam: f.prayerTeam });
       setDone({ name: name.split(" ")[0], redding: nearRedding && f.reddingNights === "Yes" });
     } catch (err) {
       setError(`We couldn't send that just yet. Please try again in a moment, or email us at ${CONTACT_EMAIL} and we'll connect with you.`);
@@ -315,8 +311,22 @@ function InterestForm() {
         </div>
       )}
 
-      <label className="hc-label">Tell us about your household</label>
-      <p className="hc-help">So we can prepare space for everyone, kids included.</p>
+      <label className="hc-label">How interested are you in being part of Heaven Come Church?</label>
+      <p className="hc-help">Choose the one that fits best right now. It can always change.</p>
+      <div className="hc-levels" role="radiogroup" aria-label="Interest level">
+        {LEVELS.map((l) => (
+          <button type="button" key={l.v} role="radio" aria-checked={f.level === l.v} className={"hc-level" + (f.level === l.v ? " on" : "")} onClick={() => set("level", l.v)}>
+            <span className="n">{l.v}</span>
+            <span className="t">{l.title}</span>
+            <span className="s">{l.sub}</span>
+          </button>
+        ))}
+      </div>
+
+      {f.level >= 2 && (
+        <div>
+      <label className="hc-label">Tell us about your household <span style={{ fontWeight: 400, textTransform: "none", letterSpacing: 0, color: MUTED }}>(optional)</span></label>
+      <p className="hc-help">Share as much or as little as you like. It just helps us prepare space for everyone, kids included.</p>
       <div className="hc-seg" role="radiogroup" aria-label="Household type">
         {HOUSEHOLD_TYPES.map((t) => (
           <button type="button" key={t} role="radio" aria-checked={f.household === t} className={f.household === t ? "on" : ""}
@@ -371,18 +381,8 @@ function InterestForm() {
           </div>
         </div>
       )}
-
-      <label className="hc-label">How interested are you in being part of Heaven Come Church?</label>
-      <p className="hc-help">Choose the one that fits best right now. It can always change.</p>
-      <div className="hc-levels" role="radiogroup" aria-label="Interest level">
-        {LEVELS.map((l) => (
-          <button type="button" key={l.v} role="radio" aria-checked={f.level === l.v} className={"hc-level" + (f.level === l.v ? " on" : "")} onClick={() => set("level", l.v)}>
-            <span className="n">{l.v}</span>
-            <span className="t">{l.title}</span>
-            <span className="s">{l.sub}</span>
-          </button>
-        ))}
-      </div>
+        </div>
+      )}
 
       <div className="hc-prayer">
         <button type="button" className={"hc-toggle" + (f.prayerTeam ? " on" : "")} role="switch" aria-checked={f.prayerTeam} aria-label="Join the prayer team" onClick={() => set("prayerTeam", !f.prayerTeam)} />

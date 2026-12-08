@@ -42,6 +42,25 @@ const HOUSEHOLD_TYPES = ["Just me", "Couple", "Family"];
 const KID_AGES = ["0–2", "3–5", "6–8", "9–12", "13–17", "18+"];
 const SIZES = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10+"];
 
+// ---------- Florida detection ----------
+// If someone lives in Florida, we ask about Zoom interest calls.
+const FL_CITIES = ["st augustine", "saint augustine", "jacksonville", "ponte vedra", "orlando", "tampa", "miami", "gainesville", "tallahassee", "daytona", "fort lauderdale", "palm coast", "fernandina", "orange park", "st johns", "pensacola", "sarasota", "naples", "clearwater", "st petersburg", "ocala", "melbourne", "fort myers", "west palm beach", "boca raton", "lakeland", "panama city", "winter park", "kissimmee"];
+const OTHER_STATES = ["al","ak","az","ar","ca","co","ct","de","ga","hi","id","il","in","ia","ks","ky","la","me","md","ma","mi","mn","ms","mo","mt","ne","nv","nh","nj","nm","ny","nc","nd","oh","ok","or","pa","ri","sc","sd","tn","tx","ut","vt","va","wa","wv","wi","wy"];
+
+function isFlorida(raw) {
+  const text = String(raw || "").toLowerCase().replace(/\./g, "").replace(/\s+/g, " ").trim();
+  if (!text) return false;
+  if (/\bflorida\b/.test(text)) return true;
+  const parts = text.split(",").map((p) => p.trim()).filter(Boolean);
+  const tail = parts.length > 1 ? parts[parts.length - 1] : text.split(" ").pop();
+  if (tail === "fl" || tail === "fla") return true;
+  // Anything after the comma that is not a US tail (e.g. "Naples, Italy") means not Florida
+  if (parts.length > 1 && !["usa", "us", "united states"].includes(tail)) return false;
+  // A known Florida city with no other state named (e.g. just "Orlando")
+  if (OTHER_STATES.includes(tail) || /\b(california|georgia|texas|ohio|alabama|carolina|new york|virginia)\b/.test(text)) return false;
+  return FL_CITIES.some((c) => new RegExp("\\b" + c + "\\b").test(text));
+}
+
 // ---------- Redding-area detection ----------
 // If someone lives here, we ask about community nights before the move.
 const REDDING_AREA = ["redding", "palo cedro", "red bluff", "anderson", "cottonwood"];
@@ -87,6 +106,7 @@ async function sendSignup(d) {
       interestLevel: d.level,
       interestLabel: level ? level.title : "",
       reddingNights: d.reddingNights,
+      floridaZoom: d.floridaZoom,
       prayerTeam: d.prayerTeam ? "Yes" : "No",
     }),
   });
@@ -210,7 +230,7 @@ function Check({ size = 30 }) {
   );
 }
 
-const EMPTY = { name: "", email: "", phone: "", city: "", household: "", spouseEmail: "", spousePhone: "", size: "", kids: "", ages: [], level: 0, reddingNights: "", prayerTeam: false, website: "" };
+const EMPTY = { name: "", email: "", phone: "", city: "", household: "", spouseEmail: "", spousePhone: "", size: "", kids: "", ages: [], level: 0, reddingNights: "", floridaZoom: "", prayerTeam: false, website: "" };
 
 function InterestForm() {
   const [f, setF] = useState(EMPTY);
@@ -219,6 +239,7 @@ function InterestForm() {
   const [done, setDone] = useState(null);
   const set = (k, v) => setF((p) => ({ ...p, [k]: v }));
   const nearRedding = isReddingArea(f.city);
+  const inFlorida = !nearRedding && isFlorida(f.city);
 
   async function submit(e) {
     e.preventDefault();
@@ -239,10 +260,11 @@ function InterestForm() {
     if (share && withSpouse && spousePhone && spousePhone.replace(/\D/g, "").length < 7) return setError("Your spouse's phone number looks a little short. Mind checking it?");
     if (!f.level) return setError("Please choose how interested you are. Any answer is a good answer.");
     if (nearRedding && !f.reddingNights) return setError("Please let us know if you'd like to hear about community nights in Redding.");
+    if (inFlorida && !f.floridaZoom) return setError("Please let us know if you'd like to hear about our Zoom interest calls.");
     setBusy(true);
     try {
-      await sendSignup({ name, email, phone, city, household: share ? f.household : "", spouseEmail: share && withSpouse ? spouseEmail : "", spousePhone: share && withSpouse ? spousePhone : "", size: share ? f.size : "", kids: share ? f.kids : "", ages: share ? f.ages : [], level: f.level, reddingNights: nearRedding ? f.reddingNights : "", prayerTeam: f.prayerTeam });
-      setDone({ name: name.split(" ")[0], redding: nearRedding && f.reddingNights === "Yes" });
+      await sendSignup({ name, email, phone, city, household: share ? f.household : "", spouseEmail: share && withSpouse ? spouseEmail : "", spousePhone: share && withSpouse ? spousePhone : "", size: share ? f.size : "", kids: share ? f.kids : "", ages: share ? f.ages : [], level: f.level, reddingNights: nearRedding ? f.reddingNights : "", floridaZoom: inFlorida ? f.floridaZoom : "", prayerTeam: f.prayerTeam });
+      setDone({ name: name.split(" ")[0], redding: nearRedding && f.reddingNights === "Yes", zoom: inFlorida && f.floridaZoom === "Yes" });
     } catch (err) {
       setError(`We couldn't send that just yet. Please try again in a moment, or email us at ${CONTACT_EMAIL} and we'll connect with you.`);
     } finally {
@@ -258,6 +280,7 @@ function InterestForm() {
         <p className="hc-intro" style={{ maxWidth: 520, margin: "14px auto 0" }}>
           We're so glad you reached out. Steve and Ruth will be in touch, and we'll keep you updated as the journey unfolds.
           {done.redding ? " And watch for details about community nights in Redding!" : ""}
+          {done.zoom ? " And watch for details about our upcoming Zoom interest calls!" : ""}
         </p>
         <p className="hc-intro" style={{ fontWeight: 800, textTransform: "uppercase", letterSpacing: ".12em", color: "#0A0A0A", marginTop: 24, fontSize: 13 }}>
           On earth as it is in Heaven.
@@ -304,6 +327,23 @@ function InterestForm() {
           <div className="hc-seg">
             {[["Yes", "Yes, count me in!"], ["Maybe", "Maybe, tell me more"], ["Not now", "Not right now"]].map(([v, label]) => (
               <button type="button" key={v} className={f.reddingNights === v ? "on" : ""} aria-pressed={f.reddingNights === v} onClick={() => set("reddingNights", v)}>
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {inFlorida && (
+        <div className="hc-pop" role="group" aria-label="Zoom interest calls for Florida">
+          <h3>Neighbors in Florida!</h3>
+          <p>
+            We're hosting Zoom interest calls for people in Florida who want to hear the vision, ask questions, and
+            connect before we arrive. Would you like to hear about them and join in?
+          </p>
+          <div className="hc-seg">
+            {[["Yes", "Yes, count me in!"], ["Maybe", "Maybe, tell me more"], ["Not now", "Not right now"]].map(([v, label]) => (
+              <button type="button" key={v} className={f.floridaZoom === v ? "on" : ""} aria-pressed={f.floridaZoom === v} onClick={() => set("floridaZoom", v)}>
                 {label}
               </button>
             ))}
